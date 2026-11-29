@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BREZA EDITZ — Arav Gupta | Cinematic Video Editor &amp; Visual Artist</title>
+  <meta name="description" content="BREZA EDITZ — Official portfolio of Arav Gupta featuring a 238-frame synchronized scroll experience, VFX, motion graphics, and tutorial requests." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Unified Scroll Track synchronized 1:1 with the 238-frame sequence -->
+  <div id="scroll-track"></div>
+
+  <main class="cinema-stage" aria-label="BREZA EDITZ Cinematic Portfolio">
+    <!-- Layer 1: Dark Cinematic Backdrop -->
+    <div class="layer-bg" id="layer-bg" aria-hidden="true">
+      <div class="bg-grid"></div>
+      <div class="bg-grain"></div>
+    </div>
+
+    <!-- Layer 2: Centered Oversized Typography -->
+    <div class="layer-typography" id="layer-typography" aria-hidden="true">
+      <div class="poster-word poster-word--1">CREATIVE</div>
+      <div class="poster-word poster-word--2">VISUAL</div>
+      <div class="poster-word poster-word--3">DESIGN</div>
+    </div>
+
+    <!-- Layer 3: Centered 238-Frame Canvas Sequence (frames/seq1) -->
+    <canvas id="stage" aria-label="238-frame scroll animation of Arav Gupta"></canvas>
+
+    <!-- Layer 4: Secondary Floating Adobe Software Icons -->
+    <div class="layer-icons" aria-hidden="true">
+      <div class="icon-slot icon--ae" data-depth="0.035" data-orbit-x="-14" data-orbit-y="18">
+        <div class="icon-3d">
+          <div class="icon-shadow"></div>
+          <div class="icon-depth"></div>
+          <div class="icon-face"><span class="icon-label">Ae</span></div>
+        </div>
+      </div>
+
+      <div class="icon-slot icon--ps" data-depth="0.032" data-orbit-x="14" data-orbit-y="18">
+        <div class="icon-3d">
+          <div class="icon-shadow"></div>
+          <div class="icon-depth"></div>
+          <div class="icon-face"><span class="icon-label">Ps</span></div>
+        </div>
+      </div>
+
+      <div class="icon-slot icon--pr" data-depth="0.028" data-orbit-x="-10" data-orbit-y="-18">
+        <div class="icon-3d">
+          <div class="icon-shadow"></div>
+          <div class="icon-depth"></div>
+          <div class="icon-face"><span class="icon-label">Pr</span></div>
+        </div>
+      </div>
+
+      <div class="icon-slot icon--ai" data-depth="0.03" data-orbit-x="10" data-orbit-y="-18">
+        <div class="icon-3d">
+          <div class="icon-shadow"></div>
+          <div class="icon-depth"></div>
+          <div class="icon-face"><span class="icon-label">Ai</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 5: Subtle Particles & Vignette -->
+    <div class="layer-fx" aria-hidden="true">
+      <canvas id="fx-particles"></canvas>
+      <div class="vignette"></div>
+    </div>
+
+    <!-- Layer 6: Centered Single-Column Content Sequence -->
+    <div class="chapters-layer">
+      <!-- 1. INTRO -->
+      <section class="chapter" data-ch="0" aria-label="Intro">
+        <h1 class="line-title">ARAV GUPTA</h1>
+        <div class="line-brand">BREZA EDITZ</div>
+        <p class="line-subtitle">CREATIVE MIND. CINEMATIC VISION.</p>
+      </section>
+
+      <!-- 2. ABOUT -->
+      <section class="chapter" data-ch="1" aria-label="About">
+        <div class="eyebrow">ABOUT</div>
+        <h2 class="line-title">BEHIND THE CREATION</h2>
+        <p class="line-body">
+          I'm Arav Gupta, a creative video editor and content creator passionate about cinematic visuals, visual effects, motion graphics, and creative storytelling.
+        </p>
+      </section>
+
+      <!-- 3. SOFTWARE -->
+      <section class="chapter" data-ch="2" aria-label="Software">
+        <div class="glass-panel">
+          <div class="eyebrow">SOFTWARE</div>
+          <h2 class="line-title">MY CREATIVE ARSENAL</h2>
+          <div class="center-list">
+            <div class="center-row"><span class="sw-mini sw-ae">Ae</span><span>Adobe After Effects</span></div>
+            <div class="center-row"><span class="sw-mini sw-ps">Ps</span><span>Adobe Photoshop</span></div>
+            <div class="center-row"><span class="sw-mini sw-pr">Pr</span><span>Adobe Premiere Pro</span></div>
+            <div class="center-row"><span class="sw-mini sw-ai">Ai</span><span>Adobe Illustrator</span></div>
+            <div class="center-row">
+              <span class="sw-mini sw-am" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+                  <path d="M12 4L20 19H4L12 4Z" stroke="#34d399" stroke-width="2" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <span>Alight Motion</span>
+            </div>
+            <div class="center-row"><span class="sw-mini sw-cc"><img src="capcut-logo.png" alt="CapCut" /></span><span>CapCut</span></div>
+            <div class="center-row"><span class="sw-mini sw-vn">VN</span><span>VN Editor</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. SKILLS -->
+      <section class="chapter" data-ch="3" aria-label="Skills">
+        <div class="glass-panel">
+          <div class="eyebrow">SKILLS</div>
+          <h2 class="line-title">MY CREATIVE SKILLS</h2>
+          <div class="center-list">
+            <div class="center-row"><span class="skill-dot"></span><span>Video Editing</span></div>
+            <div class="center-row"><span class="skill-dot"></span><span>Visual Effects (VFX)</span></div>
+            <div class="center-row"><span class="skill-dot"></span><span>Motion Graphics</span></div>
+            <div class="center-row"><span class="skill-dot"></span><span>Cinematic Color Grading</span></div>
+            <div class="center-row"><span class="skill-dot"></span><span>Creative Storytelling</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. PORTFOLIO (4 wide line-by-line unclipped cards in sequence) -->
+      <section class="chapter chapter--portfolio" data-ch="4" aria-label="Cinematic Edits">
+        <div class="eyebrow">PORTFOLIO &middot; SELECTED WORKS (01 / 04)</div>
+        <article class="work-card-lg">
+          <div class="work-thumb-lg">
+            <img src="frames/seq1/ezgif-frame-001.jpg" alt="Cinematic Edits" />
+          </div>
+          <div class="work-info-lg">
+            <h2 class="work-title-lg">Cinematic Edits</h2>
+            <p class="work-desc-lg">Atmospheric pacing, dramatic framing, and film-inspired color grading.</p>
+            <span class="work-tags-lg">Adobe Premiere Pro &middot; After Effects</span>
+          </div>
+        </article>
+      </section>
+
+      <section class="chapter chapter--portfolio" data-ch="5" aria-label="VFX Experiments">
+        <div class="eyebrow">PORTFOLIO &middot; SELECTED WORKS (02 / 04)</div>
+        <article class="work-card-lg">
+          <div class="work-thumb-lg">
+            <img src="frames/seq1/ezgif-frame-080.jpg" alt="VFX Experiments" />
+          </div>
+          <div class="work-info-lg">
+            <h2 class="work-title-lg">VFX Experiments</h2>
+            <p class="work-desc-lg">Custom compositing, lighting depth, and seamless 3D visual effects.</p>
+            <span class="work-tags-lg">Adobe After Effects &middot; Photoshop</span>
+          </div>
+        </article>
+      </section>
+
+      <section class="chapter chapter--portfolio" data-ch="6" aria-label="Gaming Edits">
+        <div class="eyebrow">PORTFOLIO &middot; SELECTED WORKS (03 / 04)</div>
+        <article class="work-card-lg">
+          <div class="work-thumb-lg">
+            <img src="frames/seq1/ezgif-frame-150.jpg" alt="Gaming Edits" />
+          </div>
+          <div class="work-info-lg">
+            <h2 class="work-title-lg">Gaming Edits</h2>
+            <p class="work-desc-lg">Beat-synced velocity curves, impact transitions, and high-energy cuts.</p>
+            <span class="work-tags-lg">After Effects &middot; Alight Motion &middot; CapCut</span>
+          </div>
+        </article>
+      </section>
+
+      <section class="chapter chapter--portfolio" data-ch="7" aria-label="Motion Graphics">
+        <div class="eyebrow">PORTFOLIO &middot; SELECTED WORKS (04 / 04)</div>
+        <article class="work-card-lg">
+          <div class="work-thumb-lg">
+            <img src="frames/seq1/ezgif-frame-238.jpg" alt="Motion Graphics" />
+          </div>
+          <div class="work-info-lg">
+            <h2 class="work-title-lg">Motion Graphics</h2>
+            <p class="work-desc-lg">Kinetic typography, editorial titles, and clean brand motion.</p>
+            <span class="work-tags-lg">After Effects &middot; Illustrator &middot; VN Editor</span>
+          </div>
+        </article>
+      </section>
+
+      <!-- 6. SOCIAL MEDIA -->
+      <section class="chapter" data-ch="8" aria-label="Social Media">
+        <div class="glass-panel">
+          <div class="eyebrow">SOCIAL MEDIA</div>
+          <h2 class="line-title">LET'S CONNECT</h2>
+          <div class="btn-row">
+            <a class="btn btn-primary" href="https://www.instagram.com/brezaeditz/" target="_blank" rel="noopener noreferrer">
+              Instagram: @brezaeditz
+            </a>
+            <a class="btn btn-glass" href="https://www.youtube.com/@brezaeditz" target="_blank" rel="noopener noreferrer">
+              YouTube: BREZA EDITZ
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. TUTORIAL REQUEST FORM -->
+      <section class="chapter" data-ch="9" aria-label="Tutorial Request Form">
+        <div class="glass-panel">
+          <div class="eyebrow">REQUEST</div>
+          <h2 class="line-title" style="font-size:clamp(1.45rem, 3vw, 2.1rem);">TUTORIAL REQUEST</h2>
+          <form id="tutorial-form" class="request-form" novalidate>
+            <div class="form-field">
+              <label for="req-tutorial">Tutorial / Effect Name *</label>
+              <input id="req-tutorial" name="tutorial_name" type="text" required placeholder="e.g., 3D Camera Transition" />
+            </div>
+            <div class="form-field">
+              <label for="req-name">Your Name *</label>
+              <input id="req-name" name="requester_name" type="text" required placeholder="Your name" />
+            </div>
+            <div class="form-field">
+              <label for="req-link">Reference Video Link *</label>
+              <input id="req-link" name="reference_link" type="url" required placeholder="https://..." />
+            </div>
+            <div class="form-field">
+              <label for="req-notes">Describe the Effect (optional)</label>
+              <textarea id="req-notes" name="effect_description" placeholder="Timestamps or style notes (optional)"></textarea>
+            </div>
+            <button id="req-submit" class="btn btn-primary" type="submit" style="width:100%;">Submit Request</button>
+            <div id="req-status" class="form-status" role="status" aria-live="polite"></div>
+            <div class="form-fallback">
+              Direct email: <a href="mailto:guptaarav2013@gmail.com">guptaarav2013@gmail.com</a>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- 8. FINAL FRAME (Synchronized exactly with Frame 238) -->
+      <section class="chapter" data-ch="10" aria-label="Final Frame">
+        <div class="line-brand">BREZA EDITZ</div>
+        <p class="line-subtitle">CREATE. EDIT. INSPIRE.</p>
+        <p class="line-body">BEYOND THE FRAME.</p>
+      </section>
+    </div>
+
+    <!-- Bottom Synchronized Timeline HUD -->
+    <nav class="timeline-hud" aria-label="Timeline Chapter Controls">
+      <div class="hud-dots">
+        <button class="hud-dot is-active" type="button" data-target="0.0" aria-label="Intro"></button>
+        <button class="hud-dot" type="button" data-target="0.17" aria-label="About"></button>
+        <button class="hud-dot" type="button" data-target="0.275" aria-label="Software"></button>
+        <button class="hud-dot" type="button" data-target="0.38" aria-label="Skills"></button>
+        <button class="hud-dot" type="button" data-target="0.47" aria-label="Cinematic Edits"></button>
+        <button class="hud-dot" type="button" data-target="0.54" aria-label="VFX Experiments"></button>
+        <button class="hud-dot" type="button" data-target="0.61" aria-label="Gaming Edits"></button>
+        <button class="hud-dot" type="button" data-target="0.68" aria-label="Motion Graphics"></button>
+        <button class="hud-dot" type="button" data-target="0.755" aria-label="Social Media"></button>
+        <button class="hud-dot" type="button" data-target="0.84" aria-label="Tutorial Request"></button>
+        <button class="hud-dot" type="button" data-target="1.0" aria-label="Final Frame"></button>
+      </div>
+      <span class="hud-label" id="hud-label">01 / Intro</span>
+      <span class="hud-frame" id="hud-frame">001 / 238</span>
+    </nav>
+  </main>
+
+  <!-- Project Detail Modal -->
+  <div id="project-modal" class="project-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true">
+    <div class="modal-card">
+      <button id="modal-close" class="modal-back" type="button">&larr; Back to Scene</button>
+      <div class="modal-media">
+        <img id="modal-img" src="frames/seq1/ezgif-frame-001.jpg" alt="Project preview" />
+      </div>
+      <h3 id="modal-title" class="modal-title"></h3>
+      <p id="modal-desc" class="modal-desc"></p>
+      <div id="modal-tools" class="modal-note"></div>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="https://www.instagram.com/brezaeditz/" target="_blank" rel="noopener noreferrer">Instagram: @brezaeditz</a>
+        <a class="btn btn-glass" href="https://www.youtube.com/@brezaeditz" target="_blank" rel="noopener noreferrer">YouTube: BREZA EDITZ</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

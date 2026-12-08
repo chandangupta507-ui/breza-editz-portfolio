@@ -58,7 +58,9 @@ button {
 #scroll-track {
   position: relative;
   width: 100%;
+  min-height: 5400px;
   height: 900vh;
+  height: 900svh;
 }
 
 .cinema-stage {
@@ -66,6 +68,7 @@ button {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background-color: var(--bg-obsidian);
 }
@@ -139,8 +142,8 @@ button {
   position: absolute;
   inset: 0;
   z-index: 3;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   display: block;
   pointer-events: none;
   mask-image: radial-gradient(
@@ -753,35 +756,47 @@ button {
 @media (max-width: 768px) {
   #stage {
     mask-image: radial-gradient(
-      ellipse 80% 56% at 50% 38%,
-      #000 44%,
-      rgba(0, 0, 0, 0.86) 60%,
-      rgba(0, 0, 0, 0.34) 76%,
-      transparent 94%
+      ellipse 84% 40% at 50% 35%,
+      #000 34%,
+      rgba(0, 0, 0, 0.85) 54%,
+      rgba(0, 0, 0, 0.28) 70%,
+      transparent 82%
     );
     -webkit-mask-image: radial-gradient(
-      ellipse 80% 56% at 50% 38%,
-      #000 44%,
-      rgba(0, 0, 0, 0.86) 60%,
-      rgba(0, 0, 0, 0.34) 76%,
-      transparent 94%
+      ellipse 84% 40% at 50% 35%,
+      #000 34%,
+      rgba(0, 0, 0, 0.85) 54%,
+      rgba(0, 0, 0, 0.28) 70%,
+      transparent 82%
     );
   }
 
-  .icon--ae { top: 5%; left: 5%; --size: 36px; }
-  .icon--ps { top: 5%; right: 5%; --size: 36px; }
-  .icon--pr { top: 21%; left: 4%; --size: 32px; }
-  .icon--ai { top: 21%; right: 4%; --size: 32px; }
+  .icon--ae { top: 4.5%; left: 14px; --size: 34px; }
+  .icon--ps { top: 4.5%; right: 18px; --size: 34px; }
+  .icon--pr { top: 17%; left: 14px; --size: 30px; }
+  .icon--ai { top: 17%; right: 18px; --size: 30px; }
 
   .glass-panel {
-    padding: 14px;
-    max-height: 50vh;
+    padding: 12px 14px;
+    max-height: 60vh;
     overflow-y: auto;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .center-list {
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  .work-card-lg {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   .center-row {
-    padding: 7px 11px;
-    font-size: 0.82rem;
+    padding: 6px 10px;
+    font-size: 0.78rem;
   }
 
   .work-thumb-lg {

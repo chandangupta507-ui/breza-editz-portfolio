@@ -3,8 +3,8 @@
 
   /**
    * Synchronized 238-Frame Canvas Engine + Continuous Apple-Style Scroll Typography.
-   * All text elements translate continuously upward across scroll progress [0, 1],
-   * fading smoothly while the next text rises from below.
+   * Uses a bounded, adaptive sliding-window frame cache and throttled fetch/decode queues
+   * to prevent mobile OOM crashes and tab reloads while preserving smooth 238-frame scrubbing.
    */
   const FRAME_COUNT = 238;
   const frameUrls = Array.from({ length: FRAME_COUNT }, (_, i) =>
@@ -15,15 +15,46 @@
   const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
 
   const blobs = new Array(FRAME_COUNT).fill(null);
-  const fetching = new Array(FRAME_COUNT).fill(false);
+  const fetching = new Set();
+  const retryCounts = new Uint8Array(FRAME_COUNT);
+  const retryAfter = new Float64Array(FRAME_COUNT);
   const bitmaps = new Map();
   const decoding = new Set();
 
-  const MAX_BITMAPS = 128;
-  const PREDECODE_AHEAD = 32;
-  const PREDECODE_BEHIND = 16;
-  const FETCH_CONCURRENCY = 8;
+  const MAX_RETRIES = 2;
 
+  function getMemoryProfile() {
+    const narrow = window.innerWidth <= 768;
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const lowRam = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4;
+    const isMobile = narrow || coarse || lowRam;
+
+    return isMobile
+      ? {
+          isMobile: true,
+          maxBitmaps: 14,
+          predecodeAhead: 7,
+          predecodeBehind: 4,
+          blobAhead: 16,
+          blobBehind: 10,
+          fetchConcurrency: 3,
+          decodeConcurrency: 2,
+          maxDpr: 1.5
+        }
+      : {
+          isMobile: false,
+          maxBitmaps: 28,
+          predecodeAhead: 14,
+          predecodeBehind: 8,
+          blobAhead: 32,
+          blobBehind: 16,
+          fetchConcurrency: 5,
+          decodeConcurrency: 3,
+          maxDpr: 2
+        };
+  }
+
+  let profile = getMemoryProfile();
   let vw = 0;
   let vh = 0;
   let dpr = 1;
@@ -33,10 +64,8 @@
   let lastDomProgress = -1;
   let lastTime = performance.now();
   let scrollDirection = 1;
-  let activeFetches = 0;
 
-  // 8 overlapping scroll chapters across [0.00 -> 1.00]
-  // mode: 'intro' (visible at p=0, rises away), 'mid' (rises continuously from below through center & fades up), 'finale' (rises from below & settles at p=1)
+  // 8 overlapping scroll chapters (including 4 individual Selected Works beats) across [0.00 -> 1.00]
   const CHAPTERS = [
     { start: 0.0, end: 0.14, mode: 'intro', label: '01 / Intro' },
     { start: 0.1, end: 0.24, mode: 'mid', label: '02 / About' },
@@ -64,27 +93,46 @@
   let smoothX = 0;
   let smoothY = 0;
 
-  function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    vw = window.innerWidth;
-    vh = window.innerHeight;
-    canvas.width = Math.round(vw * dpr);
-    canvas.height = Math.round(vh * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    lastRenderedKey = '';
-  }
-
-  window.addEventListener('resize', resize, { passive: true });
-  resize();
-
   function getScrollProgress() {
     const scroller = document.scrollingElement || document.documentElement;
     const maxScroll = Math.max(1, scroller.scrollHeight - window.innerHeight);
     const scrollTop = window.scrollY || scroller.scrollTop || 0;
     return Math.min(1, Math.max(0, scrollTop / maxScroll));
   }
+
+  function resize() {
+    const prevProgress = FRAME_COUNT > 1 ? (targetPos / (FRAME_COUNT - 1)) : 0;
+    const prevVw = vw;
+
+    profile = getMemoryProfile();
+    dpr = Math.min(window.devicePixelRatio || 1, profile.maxDpr);
+    vw = Math.max(1, window.innerWidth);
+    vh = Math.max(1, window.innerHeight);
+    canvas.width = Math.round(vw * dpr);
+    canvas.height = Math.round(vh * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // Preserve exact animation progress across orientation / width changes
+    if (prevVw > 0 && Math.abs(vw - prevVw) > 40) {
+      const scroller = document.scrollingElement || document.documentElement;
+      const newMaxScroll = Math.max(1, scroller.scrollHeight - window.innerHeight);
+      window.scrollTo({ top: Math.round(prevProgress * newMaxScroll), behavior: 'auto' });
+      targetPos = prevProgress * (FRAME_COUNT - 1);
+      currentPos = targetPos;
+    } else {
+      targetPos = getScrollProgress() * (FRAME_COUNT - 1);
+    }
+
+    pruneObsoleteFrames(currentPos);
+    lastRenderedKey = '';
+    lastDomProgress = -1;
+  }
+
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('orientationchange', resize, { passive: true });
+  resize();
 
   window.addEventListener('scroll', () => {
     const nextTarget = getScrollProgress() * (FRAME_COUNT - 1);
@@ -94,122 +142,175 @@
     targetPos = nextTarget;
   }, { passive: true });
 
-  function touchBitmap(idx, bmp) {
-    if (bitmaps.has(idx)) bitmaps.delete(idx);
-    bitmaps.set(idx, bmp);
-    while (bitmaps.size > MAX_BITMAPS) {
-      const oldestKey = bitmaps.keys().next().value;
-      const oldBmp = bitmaps.get(oldestKey);
-      bitmaps.delete(oldestKey);
-      if (oldBmp && typeof oldBmp.close === 'function') {
-        oldBmp.close();
+  function closeBitmapSafely(bmp) {
+    if (bmp && typeof bmp.close === 'function') {
+      try {
+        bmp.close();
+      } catch (_) {
+        // Ignore already-closed bitmap
       }
     }
   }
 
+  function touchBitmap(idx, bmp) {
+    if (bitmaps.has(idx)) bitmaps.delete(idx);
+    bitmaps.set(idx, bmp);
+    evictExcessBitmaps();
+  }
+
+  function evictExcessBitmaps() {
+    const keep0 = Math.max(0, Math.min(FRAME_COUNT - 1, Math.floor(currentPos)));
+    const keep1 = Math.max(0, Math.min(FRAME_COUNT - 1, Math.ceil(currentPos)));
+
+    while (bitmaps.size > profile.maxBitmaps) {
+      let victimKey = null;
+      for (const k of bitmaps.keys()) {
+        if (k !== keep0 && k !== keep1) {
+          victimKey = k;
+          break;
+        }
+      }
+      if (victimKey === null) break;
+      const oldBmp = bitmaps.get(victimKey);
+      bitmaps.delete(victimKey);
+      closeBitmapSafely(oldBmp);
+    }
+  }
+
+  function pruneObsoleteFrames(pos) {
+    const center = Math.round(pos);
+    const minKeepBlob = Math.max(0, center - (scrollDirection > 0 ? profile.blobBehind : profile.blobAhead));
+    const maxKeepBlob = Math.min(FRAME_COUNT - 1, center + (scrollDirection > 0 ? profile.blobAhead : profile.blobBehind));
+
+    for (let i = 0; i < FRAME_COUNT; i++) {
+      if (i === 0 || i === FRAME_COUNT - 1) continue;
+      if (i < minKeepBlob || i > maxKeepBlob) {
+        if (blobs[i]) blobs[i] = null;
+      }
+    }
+
+    const keep0 = Math.max(0, Math.min(FRAME_COUNT - 1, Math.floor(pos)));
+    const keep1 = Math.max(0, Math.min(FRAME_COUNT - 1, Math.ceil(pos)));
+    const minKeepBmp = Math.max(0, center - (scrollDirection > 0 ? profile.predecodeBehind : profile.predecodeAhead) - 2);
+    const maxKeepBmp = Math.min(FRAME_COUNT - 1, center + (scrollDirection > 0 ? profile.predecodeAhead : profile.predecodeBehind) + 2);
+
+    for (const [idx, bmp] of bitmaps.entries()) {
+      if (idx === keep0 || idx === keep1) continue;
+      if (idx < minKeepBmp || idx > maxKeepBmp) {
+        bitmaps.delete(idx);
+        closeBitmapSafely(bmp);
+      }
+    }
+  }
+
+  function isWithinDecodeWindow(idx, pos) {
+    const center = Math.round(pos);
+    const dist = idx - center;
+    const minOffset = scrollDirection > 0 ? -profile.predecodeBehind : -profile.predecodeAhead;
+    const maxOffset = scrollDirection > 0 ? profile.predecodeAhead : profile.predecodeBehind;
+    return dist >= minOffset && dist <= maxOffset;
+  }
+
+  function getPrioritizedIndices(anchor, ahead, behind) {
+    const list = [anchor];
+    const maxStep = Math.max(ahead, behind);
+    for (let step = 1; step <= maxStep; step++) {
+      if (step <= ahead) {
+        const fwd = anchor + step * scrollDirection;
+        if (fwd >= 0 && fwd < FRAME_COUNT) list.push(fwd);
+      }
+      if (step <= behind) {
+        const bwd = anchor - step * scrollDirection;
+        if (bwd >= 0 && bwd < FRAME_COUNT) list.push(bwd);
+      }
+    }
+    return list;
+  }
+
   async function decodeFrame(idx) {
-    if (idx < 0 || idx >= FRAME_COUNT || bitmaps.has(idx) || decoding.has(idx)) return;
+    if (idx < 0 || idx >= FRAME_COUNT) return;
+    if (bitmaps.has(idx) || decoding.has(idx)) return;
+    if (decoding.size >= profile.decodeConcurrency) return;
     const blob = blobs[idx];
     if (!blob) return;
 
     decoding.add(idx);
     try {
       const bmp = await createImageBitmap(blob);
-      touchBitmap(idx, bmp);
-      lastRenderedKey = '';
+      if (isWithinDecodeWindow(idx, currentPos) || idx === Math.floor(currentPos) || idx === Math.ceil(currentPos)) {
+        touchBitmap(idx, bmp);
+        lastRenderedKey = '';
+      } else {
+        closeBitmapSafely(bmp);
+      }
     } catch (_) {
-      // Ignore transient decode abort
+      // Ignore transient decode failure without crashing or resetting state
     } finally {
       decoding.delete(idx);
+      pumpDecodeQueue();
     }
   }
 
   function fetchFrame(idx) {
-    if (idx < 0 || idx >= FRAME_COUNT || blobs[idx] || fetching[idx]) return;
-    fetching[idx] = true;
-    activeFetches++;
+    if (idx < 0 || idx >= FRAME_COUNT) return;
+    if (blobs[idx] || fetching.has(idx)) return;
+    if (fetching.size >= profile.fetchConcurrency) return;
+    if (retryCounts[idx] > MAX_RETRIES) return;
+    if (performance.now() < retryAfter[idx]) return;
+
+    fetching.add(idx);
 
     fetch(frameUrls[idx], { cache: 'force-cache' })
       .then((res) => (res.ok ? res.blob() : null))
       .then((blob) => {
         if (blob) {
-          blobs[idx] = blob;
-          const approx = Math.round(currentPos);
-          if (Math.abs(idx - approx) <= PREDECODE_AHEAD + 8 || idx === 0 || idx === FRAME_COUNT - 1) {
-            decodeFrame(idx);
+          const anchor = Math.round(targetPos);
+          const minKeep = Math.max(0, anchor - (scrollDirection > 0 ? profile.blobBehind : profile.blobAhead));
+          const maxKeep = Math.min(FRAME_COUNT - 1, anchor + (scrollDirection > 0 ? profile.blobAhead : profile.blobBehind));
+          if (idx === 0 || idx === FRAME_COUNT - 1 || (idx >= minKeep && idx <= maxKeep)) {
+            blobs[idx] = blob;
+            retryCounts[idx] = 0;
+            retryAfter[idx] = 0;
+            if (isWithinDecodeWindow(idx, currentPos) || idx === 0) {
+              pumpDecodeQueue();
+            }
           }
         } else {
-          fetching[idx] = false;
+          retryCounts[idx]++;
+          retryAfter[idx] = performance.now() + 1500 * retryCounts[idx];
         }
       })
       .catch(() => {
-        fetching[idx] = false;
+        retryCounts[idx]++;
+        retryAfter[idx] = performance.now() + 1500 * retryCounts[idx];
       })
       .finally(() => {
-        activeFetches--;
+        fetching.delete(idx);
         pumpFetchQueue();
       });
   }
 
-  const backgroundOrder = [];
-  const seen = new Set();
-  function pushOrder(i) {
-    if (i >= 0 && i < FRAME_COUNT && !seen.has(i)) {
-      seen.add(i);
-      backgroundOrder.push(i);
-    }
-  }
-  pushOrder(0);
-  pushOrder(FRAME_COUNT - 1);
-  for (const stride of [16, 8, 4, 2, 1]) {
-    for (let i = 0; i < FRAME_COUNT; i += stride) {
-      pushOrder(i);
-    }
-  }
-  let bgCursor = 0;
-
   function pumpFetchQueue() {
-    if (activeFetches >= FETCH_CONCURRENCY) return;
+    if (fetching.size >= profile.fetchConcurrency) return;
 
     const anchor = Math.round(targetPos);
-    for (let offset = 0; offset <= PREDECODE_AHEAD; offset++) {
-      if (activeFetches >= FETCH_CONCURRENCY) return;
-      const idx = anchor + offset * scrollDirection;
-      if (idx >= 0 && idx < FRAME_COUNT && !blobs[idx] && !fetching[idx]) {
-        fetchFrame(idx);
-      }
-    }
-    for (let offset = 1; offset <= PREDECODE_BEHIND; offset++) {
-      if (activeFetches >= FETCH_CONCURRENCY) return;
-      const idx = anchor - offset * scrollDirection;
-      if (idx >= 0 && idx < FRAME_COUNT && !blobs[idx] && !fetching[idx]) {
-        fetchFrame(idx);
-      }
-    }
-
-    while (activeFetches < FETCH_CONCURRENCY && bgCursor < backgroundOrder.length) {
-      const idx = backgroundOrder[bgCursor++];
-      if (!blobs[idx] && !fetching[idx]) {
+    const prioritized = getPrioritizedIndices(anchor, profile.blobAhead, profile.blobBehind);
+    for (const idx of prioritized) {
+      if (fetching.size >= profile.fetchConcurrency) return;
+      if (!blobs[idx] && !fetching.has(idx)) {
         fetchFrame(idx);
       }
     }
   }
 
-  function ensureWindowDecoded(pos) {
-    const i0 = Math.max(0, Math.min(FRAME_COUNT - 1, Math.floor(pos)));
-    const i1 = Math.max(0, Math.min(FRAME_COUNT - 1, Math.ceil(pos)));
-    if (blobs[i0] && !bitmaps.has(i0)) decodeFrame(i0);
-    if (blobs[i1] && !bitmaps.has(i1)) decodeFrame(i1);
+  function pumpDecodeQueue() {
+    if (decoding.size >= profile.decodeConcurrency) return;
 
-    for (let offset = 1; offset <= PREDECODE_AHEAD; offset++) {
-      const idx = i0 + offset * scrollDirection;
-      if (idx >= 0 && idx < FRAME_COUNT && blobs[idx] && !bitmaps.has(idx)) {
-        decodeFrame(idx);
-      }
-    }
-    for (let offset = 1; offset <= PREDECODE_BEHIND; offset++) {
-      const idx = i0 - offset * scrollDirection;
-      if (idx >= 0 && idx < FRAME_COUNT && blobs[idx] && !bitmaps.has(idx)) {
+    const anchor = Math.round(currentPos);
+    const prioritized = getPrioritizedIndices(anchor, profile.predecodeAhead, profile.predecodeBehind);
+    for (const idx of prioritized) {
+      if (decoding.size >= profile.decodeConcurrency) return;
+      if (blobs[idx] && !bitmaps.has(idx) && !decoding.has(idx)) {
         decodeFrame(idx);
       }
     }
@@ -292,13 +393,13 @@
       if (cfg.mode === 'intro') {
         if (p <= cfg.end) {
           alpha = 1 - smoothstep(0.45, 1.0, t);
-          yVh = mobileOffsetVh + 8 - 38 * t; // Continuously moves upward from +12vh to -26vh
+          yVh = mobileOffsetVh + 8 - 38 * t;
           scale = 1 + 0.05 * t;
         }
       } else if (cfg.mode === 'finale') {
         if (p >= cfg.start) {
           alpha = smoothstep(0.0, 0.65, t);
-          yVh = mobileOffsetVh + 28 - 22 * t; // Rises from below and settles cleanly at center-lower
+          yVh = mobileOffsetVh + 28 - 22 * t;
           scale = 0.95 + 0.05 * t;
         }
       } else {
@@ -306,7 +407,7 @@
           const fadeIn = smoothstep(0.0, 0.28, t);
           const fadeOut = 1 - smoothstep(0.68, 1.0, t);
           alpha = fadeIn * fadeOut;
-          yVh = mobileOffsetVh + 30 - 60 * t; // Continuous monotonic upward motion (+34vh -> -26vh)
+          yVh = mobileOffsetVh + 30 - 60 * t;
           scale = 0.95 + 0.08 * t;
         }
       }
@@ -383,9 +484,9 @@
 
   function resizeParticles() {
     if (!pCanvas || !pCtx) return;
-    const pdpr = Math.min(window.devicePixelRatio || 1, 2);
-    pw = window.innerWidth;
-    ph = window.innerHeight;
+    const pdpr = Math.min(window.devicePixelRatio || 1, profile.maxDpr);
+    pw = Math.max(1, window.innerWidth);
+    ph = Math.max(1, window.innerHeight);
     pCanvas.width = Math.round(pw * pdpr);
     pCanvas.height = Math.round(ph * pdpr);
     pCtx.setTransform(pdpr, 0, 0, pdpr, 0, 0);
@@ -393,6 +494,7 @@
   }
 
   window.addEventListener('resize', resizeParticles, { passive: true });
+  window.addEventListener('orientationchange', resizeParticles, { passive: true });
   resizeParticles();
 
   window.addEventListener('pointermove', (e) => {
@@ -401,30 +503,16 @@
     pointerY = (e.clientY / vh - 0.5) * 2;
   }, { passive: true });
 
-  function renderParticles(dtNorm) {
-    if (!pCtx) return;
-    pCtx.clearRect(0, 0, pw, ph);
-    for (const pt of particles) {
-      pt.phase += 0.014 * dtNorm;
-      pt.x += (pt.vx + Math.sin(pt.phase) * 0.1) * dtNorm;
-      pt.y += pt.vy * dtNorm;
-
-      if (pt.y < -10) {
-        pt.y = ph + 10;
-        pt.x = Math.random() * pw;
-      }
-      if (pt.x < -10) pt.x = pw + 10;
-      if (pt.x > pw + 10) pt.x = -10;
-
-      const pulse = 0.7 + 0.3 * Math.sin(pt.phase * 1.4);
-      pCtx.beginPath();
-      pCtx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
-      pCtx.fillStyle = pt.ember
-        ? `rgba(255, 148, 82, ${(pt.alpha * pulse).toFixed(3)})`
-        : `rgba(248, 226, 210, ${(pt.alpha * pulse).toFixed(3)})`;
-      pCtx.fill();
+  // Release excess off-window bitmaps if tab is backgrounded
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pruneObsoleteFrames(currentPos);
+    } else {
+      lastRenderedKey = '';
+      pumpFetchQueue();
+      pumpDecodeQueue();
     }
-  }
+  });
 
   // Timeline HUD chapter jump dots (aligned to peak of each chapter)
   for (const dot of hudDots) {
@@ -435,43 +523,6 @@
       window.scrollTo({ top: Math.round(ratio * maxScroll), behavior: 'smooth' });
     });
   }
-
-  // Project Detail Modal
-  const modal = document.getElementById('project-modal');
-  const modalClose = document.getElementById('modal-close');
-  const modalImg = document.getElementById('modal-img');
-  const modalTitle = document.getElementById('modal-title');
-  const modalDesc = document.getElementById('modal-desc');
-  const modalTools = document.getElementById('modal-tools');
-
-  for (const row of document.querySelectorAll('.work-row')) {
-    row.addEventListener('click', () => {
-      if (!modal) return;
-      modalImg.src = row.dataset.img || '';
-      modalImg.alt = row.dataset.title || '';
-      modalTitle.textContent = row.dataset.title || '';
-      modalDesc.textContent = row.dataset.desc || '';
-      modalTools.textContent = `Pipeline: ${row.dataset.tools || ''}`;
-      modal.classList.add('is-open');
-      modal.setAttribute('aria-hidden', 'false');
-    });
-  }
-
-  function closeModal() {
-    if (!modal) return;
-    modal.classList.remove('is-open');
-    modal.setAttribute('aria-hidden', 'true');
-  }
-
-  if (modalClose) modalClose.addEventListener('click', closeModal);
-  if (modal) {
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) closeModal();
-    });
-  }
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeModal();
-  });
 
   // Tutorial Request Form (FormSubmit delivery to guptaarav2013@gmail.com)
   const form = document.getElementById('tutorial-form');
@@ -567,6 +618,33 @@
     });
   }
 
+  let lastPrunedCenter = -999;
+
+  function renderParticles(dtNorm) {
+    if (!pCtx) return;
+    pCtx.clearRect(0, 0, pw, ph);
+    for (const pt of particles) {
+      pt.phase += 0.014 * dtNorm;
+      pt.x += (pt.vx + Math.sin(pt.phase) * 0.1) * dtNorm;
+      pt.y += pt.vy * dtNorm;
+
+      if (pt.y < -10) {
+        pt.y = ph + 10;
+        pt.x = Math.random() * pw;
+      }
+      if (pt.x < -10) pt.x = pw + 10;
+      if (pt.x > pw + 10) pt.x = -10;
+
+      const pulse = 0.7 + 0.3 * Math.sin(pt.phase * 1.4);
+      pCtx.beginPath();
+      pCtx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      pCtx.fillStyle = pt.ember
+        ? `rgba(255, 148, 82, ${(pt.alpha * pulse).toFixed(3)})`
+        : `rgba(248, 226, 210, ${(pt.alpha * pulse).toFixed(3)})`;
+      pCtx.fill();
+    }
+  }
+
   // Snappy scroll-synchronized render loop
   function tick(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
@@ -580,13 +658,18 @@
       currentPos += diff * factor;
     }
 
-    const progress = currentPos / (FRAME_COUNT - 1);
+    const center = Math.round(currentPos);
+    if (Math.abs(center - lastPrunedCenter) >= 4) {
+      lastPrunedCenter = center;
+      pruneObsoleteFrames(currentPos);
+    }
 
-    ensureWindowDecoded(currentPos);
     pumpFetchQueue();
+    pumpDecodeQueue();
     renderCanvas(currentPos);
 
-    if (Math.abs(progress - lastDomProgress) > 0.0002) {
+    const progress = currentPos / (FRAME_COUNT - 1);
+    if (Math.abs(progress - lastDomProgress) > 0.0001 || (currentPos === targetPos && lastDomProgress !== progress)) {
       lastDomProgress = progress;
       renderTimeline(progress, currentPos);
     }
